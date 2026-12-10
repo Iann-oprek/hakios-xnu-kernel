@@ -39,6 +39,18 @@
 		name = "the PMK8350's RTC";
 	};
 
+	// Its UEFI (uefi/cupid/ in this repository: a Mu-Silicium port, blob-free), as
+	// arch/arm64/boot/mkboot.py packs it for `fastboot boot`; the build itself goes to
+	// firmware/cupid/uefi/. Values measured on cupid's stock uefi.img (ELF PT_LOAD
+	// 0xA7000000, partition 0x2A2000) and its ABL (boot-image header v4 hands off;
+	// v0 stays in fastboot) by the UniXNU cupid port -- not yet verified with this
+	// firmware on a phone. fd-size must equal the built SILICIUM_UEFI.fd's size.
+	uefi {
+		fd-base = <0xA7000000>;
+		fd-size = <0x002A2000>;
+		header-version = <4>;
+	};
+
 	boot {
 		fastboot-product = "cupid";     // what `fastboot getvar product` must answer (verify on the phone:
 		                                // ./bench refuses any other phone)
