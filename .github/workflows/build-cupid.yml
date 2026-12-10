@@ -1,0 +1,169 @@
+# Xiaomi 12 (cupid) build: the device checks, the loader, the kernel (LLVM toolchain, as in
+# Documentation/building.md "Linux") and, once cupid's board has a loader { } section, one phone
+# payload image (loader + kernel + boot arguments).
+#
+#   check    tools/boards.py check (the cupid package), workbench/boards_test.py, the kconfig
+#            check and the loader build. Upstream's full `make check` also runs, informational:
+#            on the `common` HEAD it currently fails on documentation links to components/metal
+#            (absent on this branch) and a few host tests (tools_test, maintainers_test,
+#            darwin_tools_test, bootargs_test, the adreno/ufs host compiles) -- all verified to
+#            fail identically on a pristine checkout of common, so they are upstream's, not cupid's.
+#   kernel   the full XNU build with LLVM's Mach-O tools (clang-20/lld-20/llvm-20 on ubuntu-24.04,
+#            the sparse iPhoneOS16.5.sdk from theos/sdks, no theos). This is the build
+#            Documentation/building.md describes as "a check, not a kernel for a phone": ld64.lld
+#            lays the kernel out differently from theos' ld64. It boots in QEMU (the qemu step).
+#            Then, if board.dts has a loader { } section (fb-base measured on the phone, porting.md
+#            step 3), `make image DEVICE=cupid` packs build/images/cupid/cupid.payload; until then
+#            tools/image.py refuses ("loader.efi does not know cupid") and the step is skipped.
+#
+# Nothing here boots on a phone: that needs a Mu-Silicium UEFI port for cupid (firmware/cupid/uefi/,
+# then `uefi { }` in board.dts -- Documentation/porting.md step 2), which does not exist yet, and an
+# IPSW identity for the loader. The payload is for a phone whose loader is already up.
+#
+# The cupid package is in arch/arm64/boot/dts/cupid/, which .gitignore ignores (packages normally
+# live on a `devices` branch or in their own repository): in this fork it is committed with
+# `git add -f arch/arm64/boot/dts/cupid` on the branch this workflow runs on.
+name: build-cupid
+
+on:
+  workflow_dispatch:
+    inputs:
+      defconfig:
+        description: Boot-argument preset packed into the payload image
+        type: choice
+        default: phone_first
+        options: [phone_first, phone_look, phone_metal, phone_perf, debug]
+      build_kernel:
+        description: Build the kernel too (the check job always runs)
+        type: boolean
+        default: true
+  push:
+    branches: [cupid]
+    paths:
+      - 'arch/arm64/boot/dts/cupid/**'
+      - '.github/workflows/build-cupid.yml'
+      - 'drivers/board/**'
+      - 'arch/arm64/**'
+      - 'kernel/**'
+      - 'tools/boards.py'
+      - 'tools/boardfile.py'
+      - 'Makefile'
+  pull_request:
+    paths:
+      - 'arch/arm64/boot/dts/cupid/**'
+      - '.github/workflows/build-cupid.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the translation rows in tools/translations.py name commits
+      - name: Tools
+        run: |
+          for attempt in 1 2 3; do
+            if sudo timeout 240 apt-get update -q &&
+               sudo timeout 240 apt-get install -y -q gcc-aarch64-linux-gnu qemu-user shellcheck clang lld zlib1g-dev libssl-dev; then
+              exit 0
+            fi
+            echo "attempt $attempt failed; waiting"
+            sleep $((attempt * 30))
+          done
+          exit 1
+      - name: The cupid package and every board validate
+        run: |
+          python3 tools/boards.py check
+          python3 tools/boards.py doctor cupid || true   # steps 2-3 (UEFI, loader fb-base) are still open; step 1 must be clean above
+      - name: Kernel configuration
+        run: |
+          make kconfig-check
+      - name: Boards tool tests (the cupid package included)
+        run: python3 workbench/boards_test.py
+      - name: Loader builds with the cupid package in the tree
+        run: |
+          arch/arm64/boot/build.sh
+          test -s arch/arm64/boot/loader.efi
+      - name: "Upstream full check (informational, see the header of this file)"
+        continue-on-error: true
+        run: make check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cupid-loader-${{ github.sha }}
+          path: arch/arm64/boot/loader.efi
+          if-no-files-found: error
+
+  kernel:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_kernel }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240 # deps stage1 + the kernel build; upstream's own check job allows 20 only because it does not build the kernel
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tools (Documentation/building.md, Linux)
+        run: |
+          for attempt in 1 2 3; do
+            if sudo timeout 240 apt-get update -q &&
+               sudo timeout 240 apt-get install -y -q build-essential git curl clang lld python3 perl xz-utils \
+                   flex bison m4 autoconf automake gawk clang-20 lld-20 llvm-20; then
+              exit 0
+            fi
+            echo "attempt $attempt failed; waiting"
+            sleep $((attempt * 30))
+          done
+          exit 1
+      - name: iPhoneOS16.5.sdk (theos/sdks, sparse; cached inside the workspace)
+        uses: actions/cache@v4
+        id: sdk-cache
+        with:
+          path: .sdk-cache
+          key: ${{ runner.os }}-iphoneos165-sdk-v1
+      - name: Fetch the SDK if not cached
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks .sdk-cache
+          git -C .sdk-cache sparse-checkout set iPhoneOS16.5.sdk
+      - name: The cupid package validates (the kernel is built with every package present)
+        run: python3 tools/boards.py check
+      - name: Loader
+        run: arch/arm64/boot/build.sh
+      - name: Kernel (LLVM tools, no theos)
+        run: |
+          XNU_CLANG_DIR=/usr/lib/llvm-20/bin \
+          DARWIN_SDK="$PWD/.sdk-cache/iPhoneOS16.5.sdk" \
+          TOOLCHAIN=llvm \
+          kernel/build.sh -j"$(nproc)"
+          test -s ../xnu-12377-hakios/BUILD/obj/mach.development.bcm2837
+      - name: Payload image for cupid (only once the board has a loader { } section; no boot.img until cupid has a UEFI)
+        env:
+          DEFCONFIG: ${{ inputs.defconfig || 'phone_first' }}
+        run: |
+          if grep -qE '^[[:space:]]*loader[[:space:]]*\{' arch/arm64/boot/dts/cupid/board.dts; then
+            make image DEVICE=cupid DEFCONFIG="$DEFCONFIG"
+          else
+            echo "skipped: board.dts has no loader { } (fb-base) yet -- the loader does not know cupid, so make image refuses; see Documentation/porting.md step 3"
+          fi
+      - name: "QEMU smoke test (informational: the LLVM-linked kernel booting to its own shell, not a phone)"
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y -q qemu-system-arm qemu-efi-aarch64
+          make qemu 2>&1 | tee qemu.log
+      - name: Collect the artifacts into the workspace
+        run: |
+          mkdir -p dist
+          cp ../xnu-12377-hakios/BUILD/obj/mach.development.bcm2837 dist/
+          cp arch/arm64/boot/loader.efi dist/
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hakios-cupid-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hakios-cupid-image-${{ github.sha }}
+          path: build/images/cupid/
+          if-no-files-found: ignore

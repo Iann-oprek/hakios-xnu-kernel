@@ -58,8 +58,10 @@ not right):
 
 ## Where packages are kept
 
-This branch has the emulator's package (`arch/arm64/boot/dts/qemu-virt`), the templates, and one phone's package that
-its maintainer keeps here: `arch/arm64/boot/dts/redmi-note-10-je` (Xiaomi Redmi Note 10 JE, SM4350). Other phones are
+This branch has the emulator's package (`arch/arm64/boot/dts/qemu-virt`), the templates, and two phones' packages that
+their maintainers keep here: `arch/arm64/boot/dts/redmi-note-10-je` (Xiaomi Redmi Note 10 JE, SM4350) and
+`arch/arm64/boot/dts/cupid` (Xiaomi 12, SM8450; on the `cupid` branch of this fork, not yet seen on a phone — see its
+README for what is and is not verified). Other phones are
 packages on the repository's
 [`devices` branch](https://github.com/oosexgang/xnu-kernel-qcom/tree/devices): one directory each, with
 nothing of the code. They change at their own pace, and a phone can be added there without touching
