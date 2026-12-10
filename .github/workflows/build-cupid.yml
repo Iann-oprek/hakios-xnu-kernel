@@ -151,6 +151,16 @@ jobs:
         run: |
           sudo apt-get install -y -q qemu-system-arm qemu-efi-aarch64
           make qemu 2>&1 | tee qemu.log
+      - name: Upload the build logs on failure (exporthdrs.log and friends live outside the workspace)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hakios-cupid-build-logs-${{ github.sha }}
+          path: |
+            ../xnu-12377-hakios-deps/*.log
+            ../xnu-12377-hakios-deps/stage1/*-build.log
+            ../xnu-12377-hakios/BUILD/**/build.log
+          if-no-files-found: ignore
       - name: Collect the artifacts into the workspace
         run: |
           mkdir -p dist
