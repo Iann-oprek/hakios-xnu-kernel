@@ -13,7 +13,9 @@ paket data, bukan fork kernel.
 | `arch/arm64/boot/dts/cupid/board.dts` | Board Xiaomi 12: panel, tombol (PMK8350 PON, PM8350 GPIO6), RTC, boot (`fastboot-product = "cupid"`) |
 | `arch/arm64/boot/dts/cupid/soc.dtsi` | SoC SM8450: clock Gcc/DispCC + offset display, EPSS 3 domain (4+3+1), SPMI arbiter v7 bus 0, TSENS, UFS, GIC, TLMM |
 | `arch/arm64/boot/dts/cupid/README.md` | Status jujur per-fitur, sumber tiap nilai, dan yang masih kurang |
+| `uefi/cupid/` | Port UEFI Mu-Silicium `cupidPkg` (overlay `files/` + `mu-silicium.patch` + `BASE` di atas fork `obaosp/uefi-cupid`), pola redwood/mayfly |
 | `.github/workflows/build-cupid.yml` | CI: validasi paket + host test + build loader (job `check`), lalu build kernel penuh jalur LLVM + payload `make image DEVICE=cupid` (job `kernel`) |
+| `.github/workflows/build-cupid-uefi.yml` | CI UEFI: clone base @ `BASE` + patch + overlay, build `SILICIUM_UEFI.fd` + `BootShim.bin` (artifact) |
 
 Catatan git: `.gitignore` upstream mengabaikan `arch/arm64/boot/dts/*/` (paket
 biasanya tinggal di branch `devices` atau repo device sendiri). Di fork ini
@@ -47,13 +49,17 @@ git add -f arch/arm64/boot/dts/cupid
 
 ## Blocker boot di HP (bukan blocker build)
 
-1. **Belum ada UEFI Mu-Silicium untuk cupid.** Di
-   `Project-Silicium/Mu-Silicium` tidak ada `cupidPkg` (pengecekan 2026-12);
-   port SM8450-family terdekat untuk dijadikan basis adalah `nuwaPkg`
-   (Xiaomi 13 / SM8550). Hasil build-nya masuk `firmware/cupid/uefi/`
-   (`SILICIUM_UEFI.fd`, `BootShim.bin`, `device-tree.dtb`), lalu
-   `uefi { fd-base; fd-size; }` di `board.dts` — baru `mkboot.py`/`./bench`/
-   `tools/image.py` bisa membuat `boot.img` untuk `fastboot boot`.
+1. **UEFI cupidPkg sudah di-port, belum ter-boot.** `uefi/cupid/` adalah port
+   Mu-Silicium blob-free (basis `obaosp/uefi-cupid`, yang terbukti boot di
+   cupid untuk UniXNU; adaptasi HakiOS mengikuti pola redwood/mayfly).
+   `board.dts` sudah punya `uefi { fd-base = 0xA7000000; fd-size = 0x2A2000;
+   header-version = 4; }` (terukur dari `uefi.img` stok). CI membangunnya
+   hijau (`build-cupid-uefi`, artifact FD+BootShim; ukuran FD persis
+   `0x2A2000`). Yang tersisa sebelum ini bisa dipercaya di HP: ganti
+   memory/configuration map hasil-SM8450-ingres dengan `uefiplat.cfg` stok
+   cupid dari firmware HP sendiri, taruh `device-tree.dtb` dari
+   `vendor_boot` HP ke `firmware/cupid/uefi/`, lalu `fastboot boot` pertama
+   (log loader harus bilang `platform cupid`).
 2. `loader { fb-base }` dan `platform { io-base; io-size }` diukur dari run
    loader pertama di HP (porting.md langkah 3).
 3. Image Darwin butuh IPSW Apple sendiri (tidak pernah di-commit).
@@ -78,8 +84,10 @@ Push ke branch `cupid` dengan perubahan di path cupid juga memicu workflow.
 
 ## Langkah berikutnya (berurutan)
 
-1. Port Mu-Silicium `cupidPkg` (basis `nuwaPkg`) → `firmware/cupid/uefi/` +
-   `uefi { }` di board.dts. Ini pekerjaan terbesar dan tidak bisa digantikan CI.
+1. ~~Port Mu-Silicium `cupidPkg`~~ — selesai di `uefi/cupid/` (CI hijau).
+   Berikutnya: ganti memory map ingres dengan `uefiplat.cfg` stok cupid dari
+   HP sendiri, ambil `device-tree.dtb` dari `vendor_boot`, taruh ketiganya di
+   `firmware/cupid/uefi/`, dan `fastboot boot` pertama dari RAM.
 2. Run loader pertama via `fastboot boot` dari RAM → isi `loader { fb-base }`
    + I/O window, build ulang.
 3. Boot pertama `BENCH_DEFCONFIG=phone_first` (1 core, semua hardware off,

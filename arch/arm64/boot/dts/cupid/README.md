@@ -5,7 +5,7 @@
 | Device | Xiaomi 12 (cupid) |
 | SoC | Qualcomm Snapdragon 8 Gen 1 (SM8450, "waipio"); `soc.dtsi` |
 | Maintainer | — |
-| State | Package written and validated against the phone's device tree; **not yet seen on a phone**. No feature is listed yet, so the first boot (`phone_first`) touches nothing of the hardware. The blocker for a phone boot is step 2 of `Documentation/porting.md`: there is no Mu-Silicium UEFI port for cupid yet. |
+| State | Package written and validated against the phone's device tree; **not yet seen on a phone**. No feature is listed yet, so the first boot (`phone_first`) touches nothing of the hardware. For a phone boot, step 2 of `Documentation/porting.md` is written (`uefi/cupid/` in this repo, CI-green) but not yet run on a phone, and step 3 (`loader { fb-base }`) still needs the phone. |
 
 Nothing in the procedure writes to the phone's storage. It is started with `fastboot boot` and runs
 from RAM; a reboot brings Android back. It needs an unlocked bootloader.
@@ -65,11 +65,14 @@ Expect it to name the three hand corrections above as "different" — they are.
 
 ## What a boot needs besides this package
 
-1. **A Mu-Silicium UEFI port for cupid** (`Documentation/porting.md` step 2). Upstream
-   `Project-Silicium/Mu-Silicium` has no `cupidPkg` (checked 2026-12); the closest SM8450-family port
-   to start from is `nuwaPkg` (Xiaomi 13, SM8550). The three build files go to `firmware/cupid/uefi/`
-   and `uefi { fd-base; fd-size; }` into `board.dts`. Until then the kernel and loader build and are
-   checked in CI/QEMU, but nothing boots on the phone.
+1. **A Mu-Silicium UEFI port for cupid** (`Documentation/porting.md` step 2) — written in
+   `uefi/cupid/` of this repository (blob-free `cupidPkg` on `obaosp/uefi-cupid`, adapted to the
+   HakiOS redwood/mayfly pattern; CI builds it green, FD exactly `0x2A2000` at `0xA7000000`,
+   header v4 — see that directory's README). Still open: replace the ingres-derived
+   memory/configuration maps with cupid's stock `uefiplat.cfg` from your own phone's firmware,
+   and put the three build files (`SILICIUM_UEFI.fd`, `BootShim.bin`, `device-tree.dtb` from
+   `vendor_boot`) into `firmware/cupid/uefi/`. Until the first `fastboot boot` on a phone, the
+   kernel and loader build and are checked in CI/QEMU, but nothing boots on the phone.
 2. The loader's `fb-base` (`loader { }`) and the I/O window (`platform { } io-base/io-size`), from the
    first loader run on the phone (porting.md step 3).
 3. Apple's IPSW for Darwin's images, and the phone's own firmware files for GPU/touch/DSP later.
