@@ -21,7 +21,11 @@ size = 0x2A2000
 #
 [boot_image_kernel]
 kernel_compression = "gzip"
-append_dtb         = true
+# HakiOS packs its boot image with arch/arm64/boot/mkboot.py (board.dts uefi { }),
+# which takes device-tree.dtb from the phone's vendor_boot -- so the FD build does
+# not append (or require) a DTB. UniXNU's cupid.toml keeps this true for its own
+# bootimg path. Flip to true only with a Resources/DTBs/cupid.dtb in place.
+append_dtb         = false
 
 #
 # Android Boot Image Configs
