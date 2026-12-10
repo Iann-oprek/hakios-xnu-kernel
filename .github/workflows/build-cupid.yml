@@ -108,7 +108,7 @@ jobs:
           for attempt in 1 2 3; do
             if sudo timeout 240 apt-get update -q &&
                sudo timeout 240 apt-get install -y -q build-essential git curl clang lld python3 perl xz-utils \
-                   flex bison m4 autoconf automake gawk clang-20 lld-20 llvm-20; then
+                   flex bison m4 autoconf automake gawk uuid-dev libssl-dev zlib1g-dev clang-20 lld-20 llvm-20; then
               exit 0
             fi
             echo "attempt $attempt failed; waiting"
