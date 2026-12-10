@@ -23,7 +23,10 @@ repository); the built files go to `firmware/cupid/uefi/` there
   `PAYLOAD_BASE` (and stops the Gunyah watchdog ABL leaves running), and the
   boot manager starts the XNU loader from that payload instead of a menu
   (`XnuLoaderMain`). Plus the mayfly-proven removal of the framebuffer-wide
-  cache flush in `FrameBufferSerialPortLib`. Written against `BASE` (the
+  cache flush in `FrameBufferSerialPortLib`, and a `#ifndef MDEPKG_NDEBUG`
+  guard around Sec's `BaseDebugLibSerialPortConstructor` call (the symbol
+  does not exist in RELEASE, where DebugLib is the Null instance — found by
+  this port's first CI build). Written against `BASE` (the
   redwood/mayfly equivalents are the same hunks without the debug scaffolding
   they carry).
 - `XnuLoader.[ch]`: the handoff driver (stage-0 diagnostics to the `logdump`

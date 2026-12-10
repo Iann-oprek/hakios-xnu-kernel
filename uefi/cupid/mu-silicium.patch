@@ -128,6 +128,22 @@ index 68af9f3..f7893b3 100644
  
    return NumberOfBytes;
  }
+diff --git a/Silicon/Silicium/SiliciumPkg/Sec/Sec.c b/Silicon/Silicium/SiliciumPkg/Sec/Sec.c
+index 1b75d59..a87c7be 100644
+--- a/Silicon/Silicium/SiliciumPkg/Sec/Sec.c
++++ b/Silicon/Silicium/SiliciumPkg/Sec/Sec.c
+@@ -181,7 +181,11 @@ SecMain (VOID)
+ 
+   // Run Library Cconstructors
+   DEBUG ((EFI_D_WARN, "SEC: constructor debug\n"));
++  // HakiOS: in RELEASE, DebugLib is the Null instance (SiliciumPkg.dsc.inc) and
++  // has no constructor to run; calling it fails the link.
++#ifndef MDEPKG_NDEBUG
+   BaseDebugLibSerialPortConstructor ();
++#endif
+   DEBUG ((EFI_D_WARN, "SEC: constructor guided-section\n"));
+   ExtractGuidedSectionLibConstructor ();
+   DEBUG ((EFI_D_WARN, "SEC: constructor mmu\n"));
 diff --git a/Silicon/Silicium/SiliciumPkg/SiliciumPkg.dsc.inc b/Silicon/Silicium/SiliciumPkg/SiliciumPkg.dsc.inc
 index 00ec09e..a936a7b 100644
 --- a/Silicon/Silicium/SiliciumPkg/SiliciumPkg.dsc.inc
